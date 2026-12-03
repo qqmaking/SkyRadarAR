@@ -1,0 +1,63 @@
+name: Build SkyRadar AR
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'SkyRadarAR_2.0.1_Android_Source.zip'
+      - '.github/workflows/build.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract source archive
+        run: |
+          test -f SkyRadarAR_2.0.1_Android_Source.zip
+          unzip -q SkyRadarAR_2.0.1_Android_Source.zip
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - name: Install SDK
+        working-directory: SkyRadarAR
+        run: bash scripts/install-sdk.sh
+      - name: Run tests
+        working-directory: SkyRadarAR
+        run: |
+          mkdir -p /tmp/skyradar-tests
+          javac -encoding UTF-8 -d /tmp/skyradar-tests app/src/main/java/tw/skyradar/ar/{Geo,Seats,ExploreMath}.java tests/{GeoTest,ExploreTest}.java
+          java -cp /tmp/skyradar-tests tw.skyradar.ar.GeoTest
+          java -cp /tmp/skyradar-tests tw.skyradar.ar.ExploreTest
+      - name: Build APK
+        working-directory: SkyRadarAR
+        env:
+          SIGNING_KEY_BASE64: ${{ secrets.SKYRADAR_KEYSTORE_BASE64 }}
+          SKYRADAR_STORE_PASSWORD: ${{ secrets.SKYRADAR_STORE_PASSWORD }}
+          SKYRADAR_KEY_ALIAS: ${{ secrets.SKYRADAR_KEY_ALIAS }}
+          SKYRADAR_KEY_PASSWORD: ${{ secrets.SKYRADAR_KEY_PASSWORD }}
+        run: |
+          mkdir -p output
+          if [ -n "$SIGNING_KEY_BASE64" ]; then
+            umask 077
+            printf '%s' "$SIGNING_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/skyradar.p12"
+            export SKYRADAR_KEYSTORE="$RUNNER_TEMP/skyradar.p12"
+            gradle --no-daemon :app:assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk output/SkyRadarAR-2.0.1-release.apk
+          else
+            gradle --no-daemon :app:assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk output/SkyRadarAR-2.0.1-debug.apk
+            echo 'Temporary debug signature: future upgrades not guaranteed.' > output/SIGNING.txt
+          fi
+          "$SKYRADAR_BUILD_TOOLS/apksigner" verify --verbose --print-certs output/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkyRadarAR-APK
+          path: SkyRadarAR/output/
+          if-no-files-found: error
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/skyradar.p12"
