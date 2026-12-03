@@ -23,9 +23,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.6.0'
+      - name: Initialize Android SDK command-line tools
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ''
       - name: Install SDK
         working-directory: SkyRadarAR
-        run: bash scripts/install-sdk.sh
+        run: |
+          command -v sdkmanager
+          sdkmanager --version
+          bash scripts/install-sdk.sh
       - name: Run tests
         working-directory: SkyRadarAR
         run: |
