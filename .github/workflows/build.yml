@@ -16,6 +16,18 @@ jobs:
         run: |
           test -f SkyRadarAR_2.0.1_Android_Source.zip
           unzip -q SkyRadarAR_2.0.1_Android_Source.zip
+      - name: Resolve Android Camera class name conflict
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("SkyRadarAR/app/src/main/java/tw/skyradar/ar/MainActivity.java")
+          s = p.read_text(encoding="utf-8")
+          if "import android.hardware.Camera;" not in s:
+              marker = "package tw.skyradar.ar;"
+              assert marker in s, "Unexpected MainActivity package"
+              s = s.replace(marker, marker + "\n\nimport android.hardware.Camera;", 1)
+              p.write_text(s, encoding="utf-8")
+          PY
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
