@@ -8,6 +8,7 @@ on:
       - 'patches/**'
 permissions:
   contents: read
+  actions: read
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,10 +22,26 @@ jobs:
         run: python3 patches/optimize_202.py
       - name: Apply SkyRadar AR 2.0.3 AI integration
         run: python3 patches/optimize_203.py
+      - name: Apply SkyRadar AR 2.0.4 aircraft markers
+        run: python3 patches/optimize_204.py
+      - name: Retrieve previously verified model artifact
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: SkyRadarAR-APK
+          path: /tmp/skyradar-verified-203
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 47387936754
+      - name: Verify and reuse existing model bytes
+        id: reuse_models
+        continue-on-error: true
+        run: python3 patches/reuse_203_models.py
       - uses: actions/setup-python@v5
+        if: steps.reuse_models.outcome != 'success'
         with:
           python-version: '3.12'
       - name: Fetch and validate actual AI model weights
+        if: steps.reuse_models.outcome != 'success'
         run: |
           python -m venv /tmp/skyradar-vision-env
           /tmp/skyradar-vision-env/bin/pip install --disable-pip-version-check onnxruntime==1.23.2 onnx numpy Pillow
@@ -50,9 +67,10 @@ jobs:
         working-directory: SkyRadarAR
         run: |
           mkdir -p /tmp/skyradar-tests
-          javac -encoding UTF-8 -d /tmp/skyradar-tests app/src/main/java/tw/skyradar/ar/{Geo,Seats,ExploreMath}.java tests/{GeoTest,ExploreTest}.java
+          javac -encoding UTF-8 -d /tmp/skyradar-tests app/src/main/java/tw/skyradar/ar/{Geo,Seats,ExploreMath,AircraftIconType}.java tests/{GeoTest,ExploreTest,AircraftIconTest}.java
           java -cp /tmp/skyradar-tests tw.skyradar.ar.GeoTest
           java -cp /tmp/skyradar-tests tw.skyradar.ar.ExploreTest
+          java -cp /tmp/skyradar-tests tw.skyradar.ar.AircraftIconTest
       - name: Build APK
         working-directory: SkyRadarAR
         env:
@@ -67,10 +85,10 @@ jobs:
             printf '%s' "$SIGNING_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/skyradar.p12"
             export SKYRADAR_KEYSTORE="$RUNNER_TEMP/skyradar.p12"
             gradle --no-daemon :app:assembleRelease
-            cp app/build/outputs/apk/release/app-release.apk output/SkyRadarAR-2.0.3-release.apk
+            cp app/build/outputs/apk/release/app-release.apk output/SkyRadarAR-2.0.4-release.apk
           else
             gradle --no-daemon :app:assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk output/SkyRadarAR-2.0.3-debug.apk
+            cp app/build/outputs/apk/debug/app-debug.apk output/SkyRadarAR-2.0.4-debug.apk
             echo 'Temporary debug signature: future upgrades not guaranteed.' > output/SIGNING.txt
           fi
           "$SKYRADAR_BUILD_TOOLS/apksigner" verify --verbose --print-certs output/*.apk
