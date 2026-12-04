@@ -5,6 +5,7 @@ on:
     paths:
       - 'SkyRadarAR_2.0.1_Android_Source.zip'
       - '.github/workflows/build.yml'
+      - 'patches/**'
 permissions:
   contents: read
 jobs:
@@ -16,18 +17,8 @@ jobs:
         run: |
           test -f SkyRadarAR_2.0.1_Android_Source.zip
           unzip -q SkyRadarAR_2.0.1_Android_Source.zip
-      - name: Resolve Android Camera class name conflict
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("SkyRadarAR/app/src/main/java/tw/skyradar/ar/MainActivity.java")
-          s = p.read_text(encoding="utf-8")
-          if "import android.hardware.Camera;" not in s:
-              marker = "package tw.skyradar.ar;"
-              assert marker in s, "Unexpected MainActivity package"
-              s = s.replace(marker, marker + "\n\nimport android.hardware.Camera;", 1)
-              p.write_text(s, encoding="utf-8")
-          PY
+      - name: Apply SkyRadar AR 2.0.2 optimizations
+        run: python3 patches/optimize_202.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -66,10 +57,10 @@ jobs:
             printf '%s' "$SIGNING_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/skyradar.p12"
             export SKYRADAR_KEYSTORE="$RUNNER_TEMP/skyradar.p12"
             gradle --no-daemon :app:assembleRelease
-            cp app/build/outputs/apk/release/app-release.apk output/SkyRadarAR-2.0.1-release.apk
+            cp app/build/outputs/apk/release/app-release.apk output/SkyRadarAR-2.0.2-release.apk
           else
             gradle --no-daemon :app:assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk output/SkyRadarAR-2.0.1-debug.apk
+            cp app/build/outputs/apk/debug/app-debug.apk output/SkyRadarAR-2.0.2-debug.apk
             echo 'Temporary debug signature: future upgrades not guaranteed.' > output/SIGNING.txt
           fi
           "$SKYRADAR_BUILD_TOOLS/apksigner" verify --verbose --print-certs output/*.apk
