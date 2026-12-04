@@ -21,9 +21,12 @@ jobs:
         run: python3 patches/optimize_202.py
       - name: Apply SkyRadar AR 2.0.3 AI integration
         run: python3 patches/optimize_203.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Fetch and validate actual AI model weights
         run: |
-          python3 -m venv /tmp/skyradar-vision-env
+          python -m venv /tmp/skyradar-vision-env
           /tmp/skyradar-vision-env/bin/pip install --disable-pip-version-check onnxruntime==1.23.2 onnx numpy Pillow
           /tmp/skyradar-vision-env/bin/python patches/prepare_203_models.py
       - uses: actions/setup-java@v4
