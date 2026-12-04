@@ -26,6 +26,10 @@ jobs:
         run: python3 patches/optimize_204.py
       - name: Apply SkyRadar AR 2.0.5 type labels and projected paths
         run: python3 patches/optimize_205.py
+      - name: Apply SkyRadar AR 2.0.6 Traditional Chinese airport names
+        run: python3 patches/optimize_206.py
+      - name: Supplement offline airport names from Wikidata
+        run: python3 patches/airport_wikidata_206.py
       - name: Retrieve previously verified model artifact
         uses: actions/download-artifact@v4
         continue-on-error: true
@@ -69,11 +73,12 @@ jobs:
         working-directory: SkyRadarAR
         run: |
           mkdir -p /tmp/skyradar-tests
-          javac -encoding UTF-8 -d /tmp/skyradar-tests app/src/main/java/tw/skyradar/ar/{Geo,Seats,ExploreMath,AircraftIconType,RouteOverlay}.java tests/{GeoTest,ExploreTest,AircraftIconTest,RouteOverlayTest}.java
+          javac -encoding UTF-8 -d /tmp/skyradar-tests app/src/main/java/tw/skyradar/ar/{Geo,Seats,ExploreMath,AircraftIconType,RouteOverlay,AirportNames}.java tests/{GeoTest,ExploreTest,AircraftIconTest,RouteOverlayTest,AirportNamesTest}.java
           java -cp /tmp/skyradar-tests tw.skyradar.ar.GeoTest
           java -cp /tmp/skyradar-tests tw.skyradar.ar.ExploreTest
           java -cp /tmp/skyradar-tests tw.skyradar.ar.AircraftIconTest
           java -cp /tmp/skyradar-tests tw.skyradar.ar.RouteOverlayTest
+          java -cp /tmp/skyradar-tests tw.skyradar.ar.AirportNamesTest app/src/main/assets/airports_zh_tw.tsv
       - name: Build APK
         working-directory: SkyRadarAR
         env:
@@ -88,10 +93,10 @@ jobs:
             printf '%s' "$SIGNING_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/skyradar.p12"
             export SKYRADAR_KEYSTORE="$RUNNER_TEMP/skyradar.p12"
             gradle --no-daemon :app:assembleRelease
-            cp app/build/outputs/apk/release/app-release.apk output/SkyRadarAR-2.0.5-release.apk
+            cp app/build/outputs/apk/release/app-release.apk output/SkyRadarAR-2.0.6-release.apk
           else
             gradle --no-daemon :app:assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk output/SkyRadarAR-2.0.5-debug.apk
+            cp app/build/outputs/apk/debug/app-debug.apk output/SkyRadarAR-2.0.6-debug.apk
             echo 'Temporary debug signature: future upgrades not guaranteed.' > output/SIGNING.txt
           fi
           "$SKYRADAR_BUILD_TOOLS/apksigner" verify --verbose --print-certs output/*.apk
