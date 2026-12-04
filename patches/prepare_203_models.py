@@ -20,12 +20,45 @@ def download(url,p,sha=None):
 rtm=download("https://huggingface.co/bukuroo/RTMDet-ONNX/resolve/main/rtmdet-tiny-coco.onnx",assets/"rtmdet_tiny.onnx","f25bab7abb4ccfba4f785b90e8bc1bf1dec432e8878a9ecef9a79e3f6f9a62a5")
 rf=download("https://huggingface.co/PierreMarieCurie/rf-detr-onnx/resolve/main/rf-detr-nano.onnx",cache/"rf_fp32.onnx","3fcbba0f68bad4939fdf1c38f432783b95691e2869af3be369780aa5be67abb2")
 images=[]
-for ident in ["000000096549","000000452122","000000044652"]:
-    try:
-        p=download("https://images.cocodataset.org/val2017/"+ident+".jpg",cache/(ident+".jpg"))
-        images.append(Image.open(p).convert("RGB"))
-    except Exception as e: print("Sample unavailable",ident,type(e).__name__)
-if not images: raise RuntimeError("No positive aircraft test image available")
+# COCO's original vanity hostname has an invalid TLS certificate on some runners.
+# Official Google Cloud Storage bucket path and COCO-caption original Flickr image
+# are separate HTTPS origins. Never bypass certificate validation.
+samples={
+    "000000096549":["https://farm9.staticflickr.com/8265/8622452992_833365e25c_z.jpg"],
+    "000000044652":[],
+}
+for ident,extra in samples.items():
+    urls=["https://storage.googleapis.com/images.cocodataset.org/val2017/"+ident+".jpg"]+extra
+    for url in urls:
+        try:
+            p=download(url,cache/(ident+".jpg"))
+            with Image.open(p) as im:
+                images.append(im.convert("RGB"))
+            print("Aircraft sample loaded:",ident,url,flush=True)
+            break
+        except Exception as e:
+            print("Sample origin unavailable",ident,url,type(e).__name__,flush=True)
+if not images:
+    # The dataset viewer publishes signed HTTPS assets for the same COCO examples.
+    import json, urllib.request
+    for split in ("train","validation","val","test"):
+        try:
+            endpoint="https://datasets-server.huggingface.co/first-rows?dataset=lmms-lab-encoder%2FCOCO-Caption2017&config=default&split="+split
+            with urllib.request.urlopen(endpoint,timeout=25) as response:
+                rows=json.load(response)["rows"]
+            for entry in rows:
+                row=entry["row"]
+                if not any(ident in str(row) for ident in samples):continue
+                for value in row.values():
+                    if isinstance(value,dict) and isinstance(value.get("src"),str) and value["src"].startswith("https://"):
+                        p=download(value["src"],cache/("mirror_"+str(entry["row_idx"])+".jpg"))
+                        with Image.open(p) as im:
+                            images.append(im.convert("RGB"))
+                        print("Aircraft sample loaded from Hugging Face mirror:",entry["row_idx"],flush=True)
+                        break
+            if images:break
+        except Exception as e:print("Mirror unavailable",split,type(e).__name__,flush=True)
+if not images: raise RuntimeError("No positive aircraft test image available from TLS-verified sources")
 def verify(path,is_rf):
     options=ort.SessionOptions()
     options.intra_op_num_threads=2;options.inter_op_num_threads=1
