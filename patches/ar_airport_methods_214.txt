@@ -1,0 +1,123 @@
+        private final Paint airportPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final ArrayList<ArAirportHit> arAirportHits=new ArrayList<>();
+        private Location arAirportFix;
+        private GlobeAirports cachedArCatalog;
+        private int cachedArRadius=-1;
+        private List<ArAirportGuide.Nearby> nearbyAirports=Collections.emptyList();
+        private final class ArAirportHit{
+            final ArAirportGuide.Nearby item;final RectF rect;
+            ArAirportHit(ArAirportGuide.Nearby a,RectF r){item=a;rect=r;}
+        }
+        private List<ArAirportGuide.Nearby> localAirports(){
+            if(fix==null)return Collections.emptyList();
+            int km=prefs.getInt("arAirportRadius",250);
+            if(arAirportFix==null||arAirportFix.distanceTo(fix)>300
+                ||arAirportFix.hasAltitude()!=fix.hasAltitude()
+                ||Math.abs(arAirportFix.getAltitude()-fix.getAltitude())>50
+                ||cachedArCatalog!=arAirportCatalog||km!=cachedArRadius){
+                arAirportFix=new Location(fix);cachedArCatalog=arAirportCatalog;cachedArRadius=km;
+                nearbyAirports=ArAirportGuide.nearby(arAirportCatalog,fix.getLatitude(),fix.getLongitude(),
+                    fix.getAltitude(),fix.hasAltitude(),km);
+            }
+            return nearbyAirports;
+        }
+        private boolean airportCollision(RectF rect){
+            for(RectF other:labelBounds)if(RectF.intersects(rect,other))return true;
+            for(Hit hit:hits)if(RectF.intersects(rect,new RectF(hit.x-dp(15),hit.y-dp(17),hit.x+dp(15),hit.y+dp(17))))return true;
+            for(ArAirportHit hit:arAirportHits)if(RectF.intersects(rect,hit.rect))return true;
+            return false;
+        }
+        private boolean paintAirport(Canvas c,ArAirportGuide.Nearby a,float x,float y,float w,float top,float bottom,
+                                     int color,boolean guide){
+            Paint p=airportPaint;p.setTypeface(Typeface.DEFAULT);p.setTextSize(dp(10));p.setTextAlign(Paint.Align.LEFT);
+            p.setStyle(Paint.Style.FILL);
+            String name=a.airport.display(),dist=" · "+Math.round(a.distance/1000)+" km";
+            String suffix="";int last=name.lastIndexOf(' ');
+            if(last>0&&name.substring(last+1).equals(a.airport.code())){suffix=name.substring(last);name=name.substring(0,last);}
+            float max=Math.max(dp(45),w*.72f);
+            while(name.length()>1&&p.measureText(name+suffix+dist)>max){
+                name=name.substring(0,name.offsetByCodePoints(name.length(),-1));
+                if(p.measureText(name+"…"+suffix+dist)<=max){name+="…";break;}
+            }
+            String text=name+suffix+dist;
+            float tw=p.measureText(text),half=dp(2.5f),pad=dp(2),gap=dp(5);
+            float[][] positions=guide?new float[][]{{x+gap,y+dp(4)},{x-gap-tw,y+dp(4)}}:
+                new float[][]{{x+gap,y+dp(4)},{x-gap-tw,y+dp(4)},{x+gap,y-dp(6)},{x-gap-tw,y-dp(6)}};
+            RectF marker=new RectF(x-half,y-half,x+half,y+half);
+            if(marker.left<0||marker.right>w||marker.top<top||marker.bottom>bottom)return false;
+            for(float[] xy:positions){
+                float tx=xy[0],baseline=xy[1];
+                RectF box=new RectF(tx-pad,baseline-dp(12),tx+tw+pad,baseline+dp(3));
+                RectF hit=new RectF(box);hit.union(marker);
+                if(hit.left<dp(3)||hit.right>w-dp(3)||hit.top<top||hit.bottom>bottom||airportCollision(hit))continue;
+                p.setColor(0xce071824);c.drawRoundRect(box,dp(3),dp(3),p);
+                p.setColor(color);c.drawRect(marker,p);c.drawText(text,tx,baseline,p);
+                labelBounds.add(new RectF(hit));arAirportHits.add(new ArAirportHit(a,hit));
+                return true;
+            }
+            return false;
+        }
+        private void drawArAirports(Canvas c,float w,float top,float bottom,float cx,float cy){
+            if(!prefs.getBoolean("arAirports",true)||radar||!pose||fix==null
+                ||fx<=0||fy<=0||accuracy==SensorManager.SENSOR_STATUS_UNRELIABLE||bottom-top<dp(70))return;
+            List<ArAirportGuide.Nearby> items=localAirports();
+            if(items.isEmpty())return;
+            Flights.Info info=selected==null?null:infoCache.get(key(selected));
+            final int gold=0xffffd18a,blue=0xff8dbdff;
+            double heading=ArAirportGuide.heading(matrix,declination);
+            // Use the visible camera projection first. Missing elevation or a ground point below
+            // the camera window uses a separately labelled horizontal bearing guide.
+            int drawn=0,guideCount=0;
+            c.save();c.clipRect(0,top,w,bottom);
+            ArrayList<ArAirportGuide.Nearby> deferred=new ArrayList<>();
+            for(ArAirportGuide.Nearby a:items){
+                if(drawn>=12)break;
+                int color=info!=null&&!a.airport.iata.isEmpty()&&a.airport.iata.equals(info.destination)?blue:gold;
+                Geo.Projection q=a.ground==null?null:Geo.project(a.ground,matrix,declination,fx,fy,cx,cy);
+                boolean in=q!=null&&q.x>=dp(5)&&q.x<=w-dp(5)&&q.y>=top+dp(8)&&q.y<=bottom-dp(10);
+                if(in&&paintAirport(c,a,(float)q.x,(float)q.y,w,top,bottom,color,false)){drawn++;continue;}
+                if(!in)deferred.add(a);
+            }
+            // Do not invent direction when the camera is facing nearly vertically.
+            if(Double.isFinite(heading)){
+                float bandTop=Math.max(top,bottom-dp(80));
+                RectF legend=new RectF(dp(4),bandTop,Math.min(w-dp(4),dp(222)),bandTop+dp(17));
+                boolean legendFree=!airportCollision(legend);
+                if(legendFree){
+                    for(ArAirportGuide.Nearby a:deferred){
+                        if(guideCount>=4)break;
+                        double x=ArAirportGuide.bearingX(a.azimuth,heading,fx,cx,w);
+                        if(!Double.isFinite(x)||x<dp(6)||x>w-dp(6))continue;
+                        int color=info!=null&&!a.airport.iata.isEmpty()&&a.airport.iata.equals(info.destination)?blue:gold;
+                        for(int row=0;row<3;row++){
+                            float y=bandTop+dp(26+row*18);
+                            if(paintAirport(c,a,(float)x,y,w,bandTop+dp(17),bottom,color,true)){guideCount++;break;}
+                        }
+                    }
+                    if(guideCount>0){
+                        airportPaint.setStyle(Paint.Style.FILL);airportPaint.setColor(0xd9071824);
+                        c.drawRoundRect(legend,dp(3),dp(3),airportPaint);
+                        airportPaint.setColor(0xffffd18a);airportPaint.setTypeface(Typeface.DEFAULT);airportPaint.setTextSize(dp(10));
+                        c.drawText("機場方位提示（非鏡頭可見位置）",legend.left+dp(4),legend.top+dp(12),airportPaint);
+                    }
+                }
+            }
+            c.restore();
+        }
+        private boolean tapArAirport(float x,float y){
+            if(radar||!prefs.getBoolean("arAirports",true))return false;
+            for(ArAirportHit h:arAirportHits){
+                RectF area=new RectF(h.rect);area.inset(-dp(5),-dp(5));
+                if(!area.contains(x,y))continue;
+                GlobeAirports.Airport a=h.item.airport;
+                String message=a.name+"\n"+a.size()+" · "+a.country
+                    +String.format(Locale.ROOT,"\n距離約 %.1f km · 真北方位 %.0f°",h.item.distance/1000,h.item.azimuth)
+                    +"\nIATA："+(a.iata.isEmpty()?"無":a.iata)+" · ICAO："+(a.icao.isEmpty()?"未收錄":a.icao)
+                    +"\n座標："+String.format(Locale.ROOT,"%.5f, %.5f",a.lat,a.lon)
+                    +(Double.isFinite(a.elevationM)?"\n機場標高：約 "+Math.round(a.elevationM)+" m":"\n標高：未收錄")
+                    +"\n來源：OurAirports 離線地理資料，並非鏡頭辨識或即時營運狀態。";
+                new AlertDialog.Builder(MainActivity.this).setTitle(a.display()).setMessage(message).setPositiveButton("關閉",null).show();
+                return true;
+            }
+            return false;
+        }

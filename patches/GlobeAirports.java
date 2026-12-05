@@ -7,9 +7,9 @@ final class GlobeAirports {
     static final class Airport {
         final int rank;final boolean scheduled;
         final String iata,icao,ident,country,name;
-        final double lat,lon;
-        Airport(int r,boolean s,String i,String c,String id,double la,double lo,String country,String n){
-            rank=r;scheduled=s;iata=i;icao=c;ident=id;lat=la;lon=lo;this.country=country;name=n;
+        final double lat,lon,elevationM;
+        Airport(int r,boolean s,String i,String c,String id,double la,double lo,String country,String n,double altitude){
+            rank=r;scheduled=s;iata=i;icao=c;ident=id;lat=la;lon=lo;this.country=country;name=n;elevationM=altitude;
         }
         String code(){return !iata.isEmpty()?iata:!icao.isEmpty()?icao:ident;}
         String label(){return iata.isEmpty()?code():AirportNames.display(iata,"");}
@@ -30,10 +30,12 @@ final class GlobeAirports {
             String line;while((line=in.readLine())!=null){
                 if(line.isEmpty()||line.startsWith("#"))continue;
                 String[] p=line.split("\t",-1);
-                if(p.length!=9)throw new IOException("Airport row field count");
+                if(p.length!=9&&p.length!=10)throw new IOException("Airport row field count");
                 int rank=Integer.parseInt(p[0]);double lat=Double.parseDouble(p[5]),lon=Double.parseDouble(p[6]);
                 if(rank<1||rank>3||!DestinationGuide.validCoordinate(lat,lon)||p[4].isEmpty()||p[8].isEmpty()||!ids.add(p[4]))throw new IOException("Invalid airport row");
-                rows.add(new Airport(rank,"1".equals(p[1]),p[2],p[3],p[4],lat,lon,p[7],p[8]));
+                double elevation=p.length==10&&!p[9].equalsIgnoreCase("nan")?Double.parseDouble(p[9]):Double.NaN;
+                if(Double.isFinite(elevation)&&(elevation< -500||elevation>6000))throw new IOException("Airport elevation invalid");
+                rows.add(new Airport(rank,"1".equals(p[1]),p[2],p[3],p[4],lat,lon,p[7],p[8],elevation));
             }
         }catch(NumberFormatException e){throw new IOException("Invalid airport coordinates",e);}
         if(rows.size()<6000)throw new IOException("Airport catalog incomplete");

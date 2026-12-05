@@ -11,7 +11,7 @@ with tempfile.TemporaryDirectory() as tmp:
     rows=[]
     with file.open(encoding="utf-8-sig",newline="") as f:
         reader=csv.DictReader(f)
-        required={"ident","type","name","latitude_deg","longitude_deg","iso_country","scheduled_service","icao_code","iata_code"}
+        required={"ident","type","name","latitude_deg","longitude_deg","iso_country","scheduled_service","icao_code","iata_code","elevation_ft"}
         if not required.issubset(reader.fieldnames or []):raise ValueError("Unexpected airport schema")
         for r in reader:
             kind=r["type"]
@@ -31,19 +31,23 @@ with tempfile.TemporaryDirectory() as tmp:
             name=" ".join(r["name"].split())
             if not name or not ident:continue
             rank=3 if kind=="large_airport" else 2 if kind=="medium_airport" else 1
-            rows.append((rank,scheduled,iata,icao,ident,lat,lon,country,name))
+            try:alt=float(r["elevation_ft"])*0.3048
+            except (ValueError,TypeError):alt=float("nan")
+            if not math.isfinite(alt) or not -500<=alt<=6000:alt=float("nan")
+            rows.append((rank,scheduled,iata,icao,ident,lat,lon,country,name,alt))
     rows.sort(key=lambda r:(-r[0],-int(r[1]),r[4]))
     if len(rows)<6000 or len({r[7] for r in rows})<150 or sum(r[1] for r in rows)<3000:raise ValueError("Insufficient airport coverage")
     seen=set();lines=[];bycode={}
-    for rank,scheduled,iata,icao,ident,lat,lon,country,name in rows:
+    for rank,scheduled,iata,icao,ident,lat,lon,country,name,alt in rows:
         if ident in seen:raise ValueError("Duplicate facility identifier: "+ident)
         seen.add(ident)
-        lines.append(f"{rank}\t{int(scheduled)}\t{iata}\t{icao}\t{ident}\t{lat:.6f}\t{lon:.6f}\t{country}\t{name}")
+        lines.append(f"{rank}\t{int(scheduled)}\t{iata}\t{icao}\t{ident}\t{lat:.6f}\t{lon:.6f}\t{country}\t{name}\t{alt:.2f}")
     for row in rows:
         if row[2]:bycode.setdefault(row[2],row)
     for code,la,lo in [("TPE",25.08,121.23),("RMQ",24.26,120.62),("TSA",25.07,121.55),("KHH",22.58,120.35),("NRT",35.77,140.39),("ICN",37.46,126.44),("JFK",40.64,-73.78),("SYD",-33.95,151.18),("LHR",51.47,-.45),("GNI",22.67,121.47)]:
         r=bycode.get(code)
         if not r or abs(r[5]-la)>.15 or abs(r[6]-lo)>.15:raise ValueError("Airport coordinate mismatch: "+code)
+    if sum(math.isfinite(r[9]) for r in rows)<5000:raise ValueError("Insufficient airport elevations")
     out=assets/"globe_airports.tsv"
     out.write_text("# OurAirports public domain "+SHA+"\n"+"\n".join(lines)+"\n",encoding="utf-8")
     print("Verified airports:",len(rows),"countries:",len({r[7] for r in rows}),"scheduled:",sum(r[1] for r in rows),"Taiwan:",sum(r[7]=="TW" for r in rows),"source sha256:",raw_sha,"asset sha256:",hashlib.sha256(out.read_bytes()).hexdigest(),flush=True)
