@@ -32,6 +32,10 @@ jobs:
         run: python3 patches/optimize_207.py
       - name: Apply SkyRadar AR 2.1.0 live spherical Earth
         run: python3 patches/optimize_210.py
+      - name: Apply SkyRadar AR 2.1.1 airport overlay
+        run: python3 patches/optimize_211.py
+      - name: Prepare and validate pinned global airport directory
+        run: python3 patches/prepare_airports_211.py
       - name: Supplement offline airport names from Wikidata
         run: python3 patches/airport_wikidata_206.py
       - name: Retrieve previously verified model artifact
@@ -77,7 +81,7 @@ jobs:
         working-directory: SkyRadarAR
         run: |
           mkdir -p /tmp/skyradar-tests
-          javac -encoding UTF-8 -d /tmp/skyradar-tests app/src/main/java/tw/skyradar/ar/{Geo,Seats,ExploreMath,AircraftIconType,RouteOverlay,AirportNames,DestinationGuide,GlobeMath,GlobeLand}.java tests/{GeoTest,ExploreTest,AircraftIconTest,RouteOverlayTest,AirportNamesTest,DestinationGuideTest,GlobeMathTest}.java
+          javac -encoding UTF-8 -d /tmp/skyradar-tests app/src/main/java/tw/skyradar/ar/{Geo,Seats,ExploreMath,AircraftIconType,RouteOverlay,AirportNames,DestinationGuide,GlobeMath,GlobeLand,GlobeAirports}.java tests/{GeoTest,ExploreTest,AircraftIconTest,RouteOverlayTest,AirportNamesTest,DestinationGuideTest,GlobeMathTest,GlobeAirportsTest}.java
           java -cp /tmp/skyradar-tests tw.skyradar.ar.GeoTest
           java -cp /tmp/skyradar-tests tw.skyradar.ar.ExploreTest
           java -cp /tmp/skyradar-tests tw.skyradar.ar.AircraftIconTest
@@ -85,6 +89,7 @@ jobs:
           java -cp /tmp/skyradar-tests tw.skyradar.ar.AirportNamesTest app/src/main/assets/airports_zh_tw.tsv
           java -cp /tmp/skyradar-tests tw.skyradar.ar.DestinationGuideTest
           java -cp /tmp/skyradar-tests tw.skyradar.ar.GlobeMathTest app/src/main/assets/globe_land_025.txt
+          java -cp /tmp/skyradar-tests tw.skyradar.ar.GlobeAirportsTest app/src/main/assets/globe_airports.tsv app/src/main/assets/airports_zh_tw.tsv
       - name: Build APK
         working-directory: SkyRadarAR
         env:
@@ -99,19 +104,22 @@ jobs:
             printf '%s' "$SIGNING_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/skyradar.p12"
             export SKYRADAR_KEYSTORE="$RUNNER_TEMP/skyradar.p12"
             gradle --no-daemon :app:assembleRelease
-            cp app/build/outputs/apk/release/app-release.apk output/SkyRadarAR-2.1.0-release.apk
+            cp app/build/outputs/apk/release/app-release.apk output/SkyRadarAR-2.1.1-release.apk
           else
             gradle --no-daemon :app:assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk output/SkyRadarAR-2.1.0-debug.apk
+            cp app/build/outputs/apk/debug/app-debug.apk output/SkyRadarAR-2.1.1-debug.apk
             echo 'Temporary debug signature: future upgrades not guaranteed.' > output/SIGNING.txt
           fi
           "$SKYRADAR_BUILD_TOOLS/apksigner" verify --verbose --print-certs output/*.apk
-          "$SKYRADAR_BUILD_TOOLS/aapt" dump badging output/*.apk | grep -F "package: name='tw.skyradar.ar' versionCode='10' versionName='2.1.0'"
+          "$SKYRADAR_BUILD_TOOLS/aapt" dump badging output/*.apk | grep -F "package: name='tw.skyradar.ar' versionCode='11' versionName='2.1.1'"
           python3 - <<'PY'
           import glob,zipfile,pathlib,hashlib
           with zipfile.ZipFile(glob.glob("output/*.apk")[0]) as z:
               mask=z.read("assets/globe_land_025.txt")
               assert mask==pathlib.Path("app/src/main/assets/globe_land_025.txt").read_bytes()
+              airports=z.read("assets/globe_airports.tsv")
+              assert airports==pathlib.Path("app/src/main/assets/globe_airports.tsv").read_bytes()
+              print("Verified packaged airport records:",len(airports.splitlines())-1,hashlib.sha256(airports).hexdigest())
               assert "assets/rtmdet_tiny.onnx" in z.namelist() and "assets/rfdetr_nano.onnx" in z.namelist()
               abis={n.split("/")[1] for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")}
               assert abis=={"arm64-v8a"},abis

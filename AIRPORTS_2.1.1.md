@@ -1,0 +1,2 @@
+# Airport overlay 2.1.1
+OurAirports public-domain data: https://ourairports.com/data/ ; pinned snapshot 21987acd95a115b5eed0238bf2a7efc07dbfd767. Includes large and medium airports and small airports with scheduled service or IATA codes, excludes closed airports, heliports and seaplane bases. Adaptive marker spacing. Chinese names when available; search by code/name and tap for details. No additional permissions or runtime data requests. Existing AR features retained.
