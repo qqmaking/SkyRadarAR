@@ -34,6 +34,8 @@ jobs:
         run: python3 patches/optimize_210.py
       - name: Apply SkyRadar AR 2.1.1 airport overlay
         run: python3 patches/optimize_211.py
+      - name: Apply SkyRadar AR 2.1.2 minimal square airport markers
+        run: python3 patches/optimize_212.py
       - name: Prepare and validate pinned global airport directory
         run: python3 patches/prepare_airports_211.py
       - name: Supplement offline airport names from Wikidata
@@ -104,14 +106,14 @@ jobs:
             printf '%s' "$SIGNING_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/skyradar.p12"
             export SKYRADAR_KEYSTORE="$RUNNER_TEMP/skyradar.p12"
             gradle --no-daemon :app:assembleRelease
-            cp app/build/outputs/apk/release/app-release.apk output/SkyRadarAR-2.1.1-release.apk
+            cp app/build/outputs/apk/release/app-release.apk output/SkyRadarAR-2.1.2-release.apk
           else
             gradle --no-daemon :app:assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk output/SkyRadarAR-2.1.1-debug.apk
+            cp app/build/outputs/apk/debug/app-debug.apk output/SkyRadarAR-2.1.2-debug.apk
             echo 'Temporary debug signature: future upgrades not guaranteed.' > output/SIGNING.txt
           fi
           "$SKYRADAR_BUILD_TOOLS/apksigner" verify --verbose --print-certs output/*.apk
-          "$SKYRADAR_BUILD_TOOLS/aapt" dump badging output/*.apk | grep -F "package: name='tw.skyradar.ar' versionCode='11' versionName='2.1.1'"
+          "$SKYRADAR_BUILD_TOOLS/aapt" dump badging output/*.apk | grep -F "package: name='tw.skyradar.ar' versionCode='12' versionName='2.1.2'"
           python3 - <<'PY'
           import glob,zipfile,pathlib,hashlib
           with zipfile.ZipFile(glob.glob("output/*.apk")[0]) as z:
